@@ -24,6 +24,10 @@ POWERPLAY_PID = 0x405F  # the mat's own device, next to the mouse on its receive
 # is reached as device 1 on the receiver's own HID++ interface
 RECEIVER_PIDS = (0xC539, 0xC53A, 0xC53F, 0xC547)
 WIRELESS_INDEX = 1
+# The mat is a paired device on the receiver too; without child nodes it's found by
+# asking the receiver's other slots (logitech-dj puts it at 7, so that one first)
+POWERPLAY_SLOTS = (7, 2, 3, 4, 5, 6)
+POWERPLAY_RETRY = 30  # seconds before asking the receiver's slots again when no mat answered
 
 
 def find_mouse():
@@ -197,9 +201,25 @@ class _LedDevice:
 class PowerPlay(_LedDevice):
     """The POWERPLAY mat's own device on the receiver; all it offers is its logo light."""
 
-    def __init__(self, path):
-        self.hidpp = Hidpp(path, any_index=True)
+    def __init__(self, path, hidpp=None):
+        self.hidpp = hidpp or Hidpp(path, any_index=True)
         self.path = path
+
+    @classmethod
+    def on_receiver(cls, path, skip=()):
+        """The mat as one of the receiver's paired slots, reached through the receiver's own
+        HID++ interface (Windows has no logitech-dj child nodes), or None."""
+        for index in POWERPLAY_SLOTS:
+            if index in skip:
+                continue
+            try:
+                hidpp = Hidpp(path, index)
+            except OSError:
+                return None
+            if _is_powerplay(hidpp):
+                return cls(path, hidpp)
+            hidpp.close()
+        return None
 
     def get_led(self, zone=0):
         """The effect the zone shows now (getEffectSettings from RAM; the mat
@@ -207,6 +227,22 @@ class PowerPlay(_LedDevice):
         r = self._call(COLOR_LED_EFFECTS, 9, [zone, 0])
         ids = {i: e for e, i in self.led_zones()[zone].effects.items()}
         return onboard.LedEffect.decode(bytes([ids.get(r[1], 0)]) + r[2:12])
+
+
+def _is_powerplay(hidpp):
+    """Whether the device behind this slot is the mat: it says so in its name, or (if it
+    has no name feature) it has lights and no DPI, unlike any mouse."""
+    try:
+        hidpp.request(0, 1, [0, 0, 0x5A], timeout=0.3, retries=0)  # an empty slot doesn't answer
+        if (name_idx := hidpp.feature_index(DEVICE_NAME)) is not None:
+            length = hidpp.request(name_idx, 0)[0]
+            name = b""
+            while len(name) < length:
+                name += hidpp.request(name_idx, 1, [len(name)])
+            return b"POWERPLAY" in name[:length].upper()
+        return hidpp.feature_index(COLOR_LED_EFFECTS) is not None and hidpp.feature_index(ADJUSTABLE_DPI) is None
+    except (TimeoutError, HidppError, OSError):
+        return False
 
 
 class G502(_LedDevice):
@@ -227,6 +263,7 @@ class G502(_LedDevice):
         self.model = "G502 LIGHTSPEED" if wireless or pid in LIGHTSPEED else "G502 HERO"
         self._onboard_info = None
         self._powerplay = None
+        self._powerplay_tried = None  # when the receiver's slots last had no mat
         self._lock_fd = None
         self._lock_depth = 0
 
@@ -239,6 +276,12 @@ class G502(_LedDevice):
         """The POWERPLAY mat, or None when there's none."""
         if self._powerplay is None and (path := find_hidraw(VID, POWERPLAY_PID)):
             self._powerplay = PowerPlay(path)
+        if self._powerplay is None and self.hidpp.index != CORDED and not self.hidpp.any_index:
+            # The mouse goes through the receiver's own interface, so the mat does too
+            now = time.monotonic()
+            if self._powerplay_tried is None or now - self._powerplay_tried >= POWERPLAY_RETRY:
+                self._powerplay = PowerPlay.on_receiver(self.path, skip=(self.hidpp.index,))
+                self._powerplay_tried = None if self._powerplay else now
         return self._powerplay
 
     # ------------------------------------------------------------ identity
