@@ -45,4 +45,10 @@ exe = EXE(
     console=False,
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="G502Hub", upx=False)
+# The command line (g502hub info, receiver, ...) as a console program in the same folder
+cli = Analysis([str(HERE / "g502hub_cli_launcher.py")], pathex=[str(ROOT)], hiddenimports=["hid"],
+               excludes=["tkinter", "dbus_fast", "gi", "pytest", "PySide6", "numpy"])
+cli_exe = EXE(PYZ(cli.pure), cli.scripts, [("X utf8_mode=1", None, "OPTION")], exclude_binaries=True,
+              name="G502Hub-cli", icon=str(HERE / "G502Hub.ico"), console=True, upx=False)
+
+coll = COLLECT(exe, a.binaries, a.datas, cli_exe, cli.binaries, cli.datas, name="G502Hub", upx=False)
