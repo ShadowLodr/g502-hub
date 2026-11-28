@@ -62,7 +62,7 @@ def test_hidpp_request_always_long_on_windows():
             return reply
 
     h = hidpp.Hidpp.__new__(hidpp.Hidpp)
-    h.index, h.raw, h.events, h._features = 0xFF, Raw(), [], {0: 0}
+    h.index, h.any_index, h.raw, h.events, h._features = 0xFF, False, Raw(), [], {0: 0}
     assert h.request(3, 1, [1])[0] == 5
     assert h.raw.sent[0][0] == hidpp.LONG and len(h.raw.sent[0]) == 20
 

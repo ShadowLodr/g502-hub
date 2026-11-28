@@ -48,7 +48,24 @@ G-Shift layer whenever it saves.
 
 ## Windows
 
-Needs Python 3.11+ from python.org. In this folder:
+Download **`G502Hub-<commit>-setup.exe`** from the newest
+[release](https://github.com/ShadowLodr/g502-hub/releases/latest) and run it. It installs
+for your user only (no admin prompt), adds G502 Hub to the Start menu, and can start it in
+the tray when you sign in. Nothing else to install: Python and Qt are inside. There's also a
+`-portable.zip`: unzip it anywhere and run `G502Hub.exe`. The installed app updates itself from
+**Settings → Updates → Update now**, which downloads the newest release's installer and runs it
+on restart. Windows SmartScreen may warn about an unknown publisher the first time (the builds
+aren't code-signed): **More info → Run anyway**.
+
+A release is built by GitHub Actions ([`windows.yml`](.github/workflows/windows.yml)) for every
+commit on main. To build one yourself, with Python 3.11+ and git (and
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) for the installer):
+
+```bat
+powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+```
+
+Or run it from source, with Python 3.11+ from python.org, in this folder:
 
 ```bat
 pip install hidapi PySide6 numpy soundcard

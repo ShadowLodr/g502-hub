@@ -154,6 +154,8 @@ class SettingsPage(Page):
             text = self.tr("Checking for updates…")
         elif u.updating:
             text = self.tr("Updating…")
+        elif u.installed and u.kind == "exe":
+            text = self.tr("Downloaded {commit}. Restart G502 Hub to install it.").format(commit=u.latest.version)
         elif u.installed:
             text = self.tr("Updated to {commit}. Restart G502 Hub to use it.").format(commit=u.commit or u.latest.version)
         elif u.update_error:
@@ -194,9 +196,10 @@ class SettingsPage(Page):
             self.updates.check_if_due()
 
     def _updated(self, error):
+        question = (self.tr("The update is downloaded. Restart G502 Hub now to install it?")
+                    if self.updates.kind == "exe" else self.tr("G502 Hub is updated. Restart now to use it?"))
         if error is None and self.restart_app and QMessageBox.question(
-                self.panel, self.tr("Restart G502 Hub?"),
-                self.tr("G502 Hub is updated. Restart now to use it?")) == QMessageBox.StandardButton.Yes:
+                self.panel, self.tr("Restart G502 Hub?"), question) == QMessageBox.StandardButton.Yes:
             self.restart_app()
 
     def refresh(self):

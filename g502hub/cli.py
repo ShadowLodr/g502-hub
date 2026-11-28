@@ -297,6 +297,63 @@ def cmd_spy(dev, args):
         dev.spy_stop()
 
 
+def cmd_receiver():
+    """Everything Logitech on the HID bus, and every receiver slot's identity, without needing the mouse."""
+    from . import device
+    from .hidpp import Hidpp, find_hidraw
+    if sys.platform == "win32":
+        import hid
+        print("Logitech HID interfaces:")
+        for d in hid.enumerate(device.VID, 0):
+            print(f"  pid 0x{d['product_id']:04X}  usage page 0x{d['usage_page']:04X} usage 0x{d['usage']:04X}  "
+                  f"interface {d['interface_number']}  {d.get('product_string') or ''}")
+    for pid in (*[p for p, _ in device.PRODUCTS], device.POWERPLAY_PID, *device.RECEIVER_PIDS):
+        print(f"HID++ node for 0x{pid:04X}: {find_hidraw(device.VID, pid) or '-'}")
+    for pid in device.RECEIVER_PIDS:
+        path = find_hidraw(device.VID, pid)
+        if not path:
+            continue
+        print(f"\nReceiver 0x{pid:04X} slots:")
+        for index in range(1, 8):
+            try:
+                h = Hidpp(path, index)
+            except OSError as e:
+                print(f"  can't open the receiver: {e}")
+                break
+            try:
+                ver = h.request(0, 1, [0, 0, 0x5A], timeout=1.0, retries=1)
+                line = f"HID++ {ver[0]}.{ver[1]}"
+                try:
+                    if (idx := h.feature_index(device.DEVICE_NAME)) is not None:
+                        length = h.request(idx, 0)[0]
+                        name = b""
+                        while len(name) < length:
+                            name += h.request(idx, 1, [len(name)])
+                        line += f", name {name[:length].decode(errors='replace')!r}"
+                    for fid, label in ((device.COLOR_LED_EFFECTS, "lights"), (device.ADJUSTABLE_DPI, "DPI")):
+                        line += f", {label} {'yes' if h.feature_index(fid) is not None else 'no'}"
+                    line += f", POWERPLAY match: {device._is_powerplay(h)}"
+                except (TimeoutError, HidppError) as e:
+                    line += f", then {e}"
+                print(f"  slot {index}: {line}")
+            except HidppError as e:
+                print(f"  slot {index}: error {e}")
+            except TimeoutError:
+                print(f"  slot {index}: no answer")
+            finally:
+                h.close()
+    try:
+        with G502() as dev:
+            print(f"\nMouse: {dev.model}, path {dev.path}, index 0x{dev.hidpp.index:02X}, "
+                  f"any_index {dev.hidpp.any_index}")
+            mat = dev.powerplay()
+            print(f"POWERPLAY found by the app: {'yes, slot %d' % mat.hidpp.index if mat else 'no'}")
+            if mat:
+                print(f"Mat logo: {mat.get_led().describe()}")
+    except (DeviceNotFound, OSError, HidppError) as e:
+        print(f"\nMouse: {e}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="g502hub", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -380,7 +437,12 @@ def main(argv=None):
     p.add_argument("--seconds", type=float, default=20)
     p.set_defaults(func=cmd_spy)
 
+    sub.add_parser("receiver", help="list Logitech HID devices and what each receiver slot answers "
+                   "(for finding the POWERPLAY mat)").set_defaults(func=None)
+
     args = ap.parse_args(argv)
+    if args.cmd == "receiver":
+        return cmd_receiver()
     try:
         with G502() as dev:
             if dev.wireless:

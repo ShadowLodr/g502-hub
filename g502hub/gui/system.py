@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, Signal
 
 import g502hub
+from g502hub import build
 
 UDEV_RULE_PATH = "/etc/udev/rules.d/70-g502-hub.rules"
 PACKAGED_RULE_PATH = "/usr/lib/udev/rules.d/70-g502-hub.rules"  # where distro packages put it
@@ -30,6 +31,8 @@ AUTOSTART = CONFIG / "autostart" / "g502-hub.desktop"
 
 def launch_command(*args):
     """The command that starts this app, whether installed or run from a checkout."""
+    if build.FROZEN:  # the Windows .exe starts itself
+        return [sys.executable, *args]
     root = Path(g502hub.__file__).resolve().parent.parent
     if sys.platform == "win32":  # pythonw: no console window; no `env`, so put the checkout on sys.path
         exe = Path(sys.executable).with_name("pythonw.exe")

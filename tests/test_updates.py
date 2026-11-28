@@ -211,3 +211,55 @@ def test_a_new_version_is_announced_once():
     MainWindow._update_found(window)
     assert window.tray.showMessage.call_count == 1
     assert "3 new update(s)" in window._status.call_args.args[1]
+
+
+# ------------------------------------------------------------ the Windows .exe
+
+def fake_github(monkeypatch, tag="win-bbbbbbb", ahead=3, assets=("G502Hub-bbbbbbb-setup.exe",)):
+    def get(url, timeout=30):
+        if url.endswith("/releases/latest"):
+            return {"tag_name": tag, "html_url": "https://example/rel",
+                    "assets": [{"name": n, "browser_download_url": f"https://example/{n}"} for n in assets]}
+        assert "/compare/" in url
+        return {"ahead_by": ahead}
+    monkeypatch.setattr(updates, "_get_json", get)
+
+
+def test_frozen_build_updates_from_releases(monkeypatch):
+    monkeypatch.setattr(updates.build, "FROZEN", True)
+    monkeypatch.setattr(updates.build, "COMMIT", "aaaaaaa1234")
+    assert updates.install_kind() == "exe"
+    assert updates.current_commit() == "aaaaaaa"
+    fake_github(monkeypatch)
+    latest = updates.fetch_latest_release()
+    assert (latest.version, latest.count) == ("bbbbbbb", 3)
+    assert latest.download == "https://example/G502Hub-bbbbbbb-setup.exe"
+    assert latest.url.endswith("/compare/aaaaaaa1234...bbbbbbb")
+
+
+def test_frozen_build_is_up_to_date_on_its_own_release(monkeypatch):
+    fake_github(monkeypatch, tag="win-aaaaaaa")
+    assert updates.fetch_latest_release("aaaaaaa1234").count == 0
+
+
+def test_release_without_installer_is_an_error(monkeypatch):
+    fake_github(monkeypatch, assets=("notes.txt",))
+    with pytest.raises(RuntimeError):
+        updates.fetch_latest_release("aaaaaaa")
+
+
+def test_frozen_build_runs_the_installer_on_restart(monkeypatch, tmp_path):
+    u = Updates()
+    u.kind = "exe"
+    u.latest = Release("bbbbbbb", "u", 1, "https://example/x-setup.exe")
+    monkeypatch.setattr(updates, "download_installer", lambda release: tmp_path / "x-setup.exe")
+    assert u.installer_command() is None
+    u.install()
+    wait_for(lambda: u.installed)
+    assert u.installer_command() == [str(tmp_path / "x-setup.exe"), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+
+
+def test_frozen_build_starts_itself(monkeypatch):
+    from g502hub.gui import system
+    monkeypatch.setattr(system.build, "FROZEN", True)
+    assert system.launch_command("--tray") == [updates.sys.executable, "--tray"]
