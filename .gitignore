@@ -7,3 +7,4 @@ g502hub/bridge_bin/
 backups/
 dist/
 .wrangler/
+packaging/windows/G502Hub.ico

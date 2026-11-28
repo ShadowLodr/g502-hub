@@ -484,6 +484,10 @@ def main():
     code = app.exec()
     if window.restarting:
         # Everything is shut down and the mouse released; replace this process with a new copy
-        cmd = system.launch_command()
+        # (or, on Windows after an update was downloaded, the installer, which starts the new one)
+        cmd = window.updates.installer_command() or system.launch_command()
+        if sys.platform == "win32":  # execvp would mangle paths with spaces and leave a console behind
+            subprocess.Popen(cmd, close_fds=True, creationflags=subprocess.DETACHED_PROCESS)
+            sys.exit(0)
         os.execvp(cmd[0], cmd)
     sys.exit(code)
