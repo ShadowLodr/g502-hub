@@ -92,7 +92,8 @@ class FakeSlot:
         if feature_index == 0 and function == 1:
             return bytes([4, 2]) + bytes(14)
         if feature_index == 9:  # the name feature
-            name = b"POWERPLAY Wireless Charging System" if self.kind == "mat" else b"G502 LIGHTSPEED"
+            name = {"mat": b"POWERPLAY Wireless Charging System", "candy": b"Candy companion chip"}.get(
+                self.kind, b"G502 LIGHTSPEED Wireless Gaming Mouse")
             return bytes([len(name)]) + bytes(15) if function == 0 else name[params[0]:params[0] + 16].ljust(16, b"\0")
         raise AssertionError((feature_index, function))
 
@@ -141,3 +142,12 @@ def test_corded_mouse_doesnt_probe_slots(monkeypatch):
     dev = device.G502("usb")
     FakeSlot.opened = []
     assert dev.powerplay() is None and FakeSlot.opened == []
+
+
+def test_mat_answers_as_its_lighting_chip(monkeypatch):
+    """What a real POWERPLAY answered in slot 7 on Windows."""
+    monkeypatch.setattr(device, "Hidpp", FakeSlot)
+    FakeSlot.devices, FakeSlot.opened = {1: "mouse", 7: "candy"}, []
+    mat = device.PowerPlay.on_receiver("rx", skip=(1,))
+    assert mat is not None and mat.hidpp.index == 7
+    assert FakeSlot.opened == [7]  # slot 7 is asked first

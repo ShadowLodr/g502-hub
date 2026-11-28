@@ -229,9 +229,14 @@ class PowerPlay(_LedDevice):
         return onboard.LedEffect.decode(bytes([ids.get(r[1], 0)]) + r[2:12])
 
 
+# What the mat calls itself over HID++: on Windows it answers in slot 7 as its
+# lighting chip, "Candy companion chip" (Logitech's codename), not as POWERPLAY
+POWERPLAY_NAMES = (b"POWERPLAY", b"CANDY")
+
+
 def _is_powerplay(hidpp):
-    """Whether the device behind this slot is the mat: it says so in its name, or (if it
-    has no name feature) it has lights and no DPI, unlike any mouse."""
+    """Whether the device behind this slot is the mat: its name says so, or (if it has
+    no name feature) it has lights and no DPI, unlike any mouse."""
     try:
         hidpp.request(0, 1, [0, 0, 0x5A], timeout=0.3, retries=0)  # an empty slot doesn't answer
         if (name_idx := hidpp.feature_index(DEVICE_NAME)) is not None:
@@ -239,7 +244,7 @@ def _is_powerplay(hidpp):
             name = b""
             while len(name) < length:
                 name += hidpp.request(name_idx, 1, [len(name)])
-            return b"POWERPLAY" in name[:length].upper()
+            return any(n in name[:length].upper() for n in POWERPLAY_NAMES)
         return hidpp.feature_index(COLOR_LED_EFFECTS) is not None and hidpp.feature_index(ADJUSTABLE_DPI) is None
     except (TimeoutError, HidppError, OSError):
         return False
